@@ -59,13 +59,30 @@ function getGeometry(){
  if(bad.length){geometryValid=false;$('#floorArea').textContent=$('#wallArea').textContent=$('#baseLength').textContent='—';$('#geometryError').textContent='Проверьте размеры. '+bad.join('; ')+'. До двух знаков после запятой. Расчёт приостановлен.';return}
  geometryValid=true;geo=next;$('#geometryError').textContent='';metrics=metricsFor(geo);
  $('#floorArea').textContent=fmt(metrics.floor)+' м²';$('#wallArea').textContent=fmt(metrics.walls)+' м²';$('#baseLength').textContent=fmt(metrics.base)+' м';
- $('#openingSummary').textContent='Дверь '+fmt(geo.doorW)+'×'+fmt(geo.doorH)+' м · окно '+fmt(geo.windowW)+'×'+fmt(geo.windowH)+' м';
+ $('#doorSize').textContent='Дверь A · '+fmt(geo.doorW)+' × '+fmt(geo.doorH)+' м';$('#windowSize').textContent='Окно C · '+fmt(geo.windowW)+' × '+fmt(geo.windowH)+' м';$('#openingSummary').textContent='Дверь '+fmt(geo.doorW)+'×'+fmt(geo.doorH)+' м · окно '+fmt(geo.windowW)+'×'+fmt(geo.windowH)+' м';
  let narrow=matchMedia('(max-width:720px)').matches;$('#plan').setAttribute('viewBox',narrow?'0 0 360 275':'0 0 460 288');$('#wall').setAttribute('viewBox',narrow?'0 0 420 318':'0 0 675 288');$('#plan').innerHTML=floorDrawing();$('#plan').setAttribute('aria-label','План комнаты '+fmt(geo.length)+' на '+fmt(geo.width)+' метра. Пол '+fmt(metrics.floor)+' квадратных метров.');
  $('#wall').innerHTML=wallDrawing();$('#wall').setAttribute('aria-label','Четыре стороны комнаты A–D, высота '+fmt(geo.height)+' метра. Стены без проёмов '+fmt(metrics.walls)+' квадратных метров.');
  Object.keys(defaults).forEach(k=>$('#'+k).setAttribute('aria-invalid','false'))
 }
-function rowMarkup(r,i){return '<div class="work-row" data-id="'+r.id+'"><span class="line-n">'+String(i+1).padStart(2,'0')+'</span><div class="work-name"><label for="state-'+r.id+'">'+r.title+'</label><small class="source-label">'+({floor:'Площадь пола / потолка',walls:'Площадь стен',base:'Метраж плинтуса',allpaint:'Стены + потолок'}[r.source])+'</small></div><label class="sr" for="state-'+r.id+'">Способ определения количества: '+r.title+'</label><select class="state-select" id="state-'+r.id+'"><option value="auto">По обмеру</option><option value="manual">Вручную</option><option value="unknown">Уточнить</option><option value="off">Не нужно</option></select><label class="qty-field"><span class="sr">Количество: '+r.title+', '+r.unit+'</span><input id="qty-'+r.id+'" type="number" value="0" min=".01" max="1000" step=".01" inputmode="decimal"><span>'+r.unit+'</span></label><div class="unit-price">'+r.lo+'–'+r.hi+' <small>₽/'+r.unit+'</small></div><output class="row-sum" id="sum-'+r.id+'">—</output></div>'}
+function rowMarkup(r,i){return '<div class="work-row" data-id="'+r.id+'"><span class="line-n">'+String(i+1).padStart(2,'0')+'</span><div class="work-name"><label for="state-'+r.id+'">'+r.title+'</label><small class="source-label">'+({floor:'Площадь пола / потолка',walls:'Площадь стен',base:'Метраж плинтуса',allpaint:'Стены + потолок'}[r.source])+'</small></div><label class="sr" for="state-'+r.id+'">Способ определения количества: '+r.title+'</label><select class="state-select" id="state-'+r.id+'"><option value="auto">По обмеру</option><option value="manual">Вручную</option><option value="unknown">Уточнить</option><option value="off">Не нужно</option></select><label class="qty-field"><span class="sr">Количество: '+r.title+', '+r.unit+'</span><input id="qty-'+r.id+'" type="number" value="0" min=".01" max="1000" step=".01" inputmode="decimal"><span>'+r.unit+'</span></label><div class="unit-price">'+r.lo+'–'+r.hi+' <small>₽/'+r.unit+'</small></div><output class="row-sum" id="sum-'+r.id+'">—</output><div class="local-compare" hidden><span>К варианту А · вся ведомость</span><output role="status" class="local-delta">—</output></div></div>'}
 $('#worklist').innerHTML=stages.map((st,i)=>'<section class="stage" aria-labelledby="stage-'+i+'"><div class="stage-heading"><svg viewBox="-2 -1 26 26" width="26" height="26" aria-hidden="true">'+st.icon+'</svg><b class="roman">'+['I','II','III'][i]+'</b><h3 id="stage-'+i+'">'+st.name+'</h3><span class="stage-description">'+st.note+'</span><b id="subtotal-'+i+'" class="subtotal">—</b></div><div class="columns" aria-hidden="true"><span>№</span><span>Работа</span><span>Количество</span><span>Объём</span><span>Ставка</span><span>Сумма</span></div>'+data.filter(r=>r.stage===i).map(r=>rowMarkup(r,data.indexOf(r))).join('')+'</section>').join('');
+let baseline=null,lastEdited=null;
+function syncLocal(){
+ const compact=getComputedStyle($('#baseSave').closest('.compare-est')).position!=='sticky';document.body.classList.toggle('compact-comparison',compact);
+ for(const row of $$('.work-row')){
+  const out=row.querySelector('.local-compare'),shown=compact&&baseline!==null&&lastEdited===row.dataset.id;
+  row.classList.toggle('has-local',shown);out.hidden=!shown;
+  if(shown){const val=model?.valid?$('#deltaVal').textContent:'Проверьте данные';const el=out.querySelector('.local-delta');if(el.textContent!==val)el.textContent=val}
+ }
+}
+function revealLocal(control){
+ const local=control.closest('.work-row')?.querySelector('.local-compare');if(!local||local.hidden)return;
+ const a=control.getBoundingClientRect(),z=local.getBoundingClientRect(),h=window.innerHeight,top=Math.min(a.top,z.top),bottom=Math.max(a.bottom,z.bottom);
+ if(bottom-top>=h-12)return;
+ if(bottom>h-8)window.scrollBy({top:bottom-h+8,behavior:'instant'});
+ else if(top<0)window.scrollBy({top:top-8,behavior:'instant'});
+}
+function compareVals(){const b=$('#baselineVal'),v=$('#variantVal'),d=$('#deltaVal');$('#baseSave').disabled=!model?.valid;$('#compareExport').disabled=!baseline||!model?.valid;v.textContent=model?.valid?$('#topTotal').textContent:'Исправьте данные';b.textContent=baseline?baseline.range:'Не сохранён';if(!baseline||!model?.valid){d.textContent='—';syncLocal();return}const sign=x=>(x>0?'+':x<0?'−':'')+Math.abs(x).toLocaleString('ru-RU')+' ₽';d.textContent=sign(model.lo-baseline.lo)+' / '+sign(model.hi-baseline.hi);syncLocal()}
 function update(){
  getGeometry();let mins=[0,0,0],maxs=[0,0,0],known=0,unknown=[],invalid=[],all=0;
  for(const r of data){const state=$('#state-'+r.id),input=$('#qty-'+r.id),output=$('#sum-'+r.id),row=state.closest('.work-row');
@@ -84,20 +101,20 @@ function update(){
  $('#coverage').textContent='Оценены '+known+' из '+all+' выбранных позиций. '+(unknown.length?'Неизвестные работы могут увеличить сумму после осмотра.':'Неизвестные дефекты всё равно требуют осмотра.');
  $('#unknowns').replaceChildren(...(unknown.length?unknown.map(r=>{const li=document.createElement('li'),strong=document.createElement('strong');strong.textContent=r.title;li.append(strong,document.createTextNode(': '+r.question));return li}):[Object.assign(document.createElement('li'),{textContent:'Все выбранные позиции имеют количество. Мастер всё равно должен проверить состояние комнаты.'})]));
  $('#save').disabled=$('#print').disabled=!valid;
- model={valid,lo,hi,known,all,unknown,mins,maxs};
+ model={valid,lo,hi,known,all,unknown,mins,maxs};compareVals();
  $('#result').textContent=invalid.length?'Введите объём от 0,01 до 1 000, не больше двух знаков после запятой, или выберите «Уточнить».':'';
 }
 function reset(){
- Object.keys(defaults).forEach(k=>$('#'+k).value=defaults[k]);$('#comment').value='';$('#printNote').textContent='—';
+ lastEdited=null;Object.keys(defaults).forEach(k=>$('#'+k).value=defaults[k]);$('#comment').value='';$('#printNote').textContent='—';
  for(const r of data){r.state=r.initial;$('#state-'+r.id).value=r.initial}
  update()
 }
 for(const r of data){
  const state=$('#state-'+r.id),input=$('#qty-'+r.id);
- state.addEventListener('change',()=>{r.state=state.value;if(r.state==='manual'){input.value=metrics[r.source]||''}update()});
- input.addEventListener('input',update)
+ state.addEventListener('change',()=>{lastEdited=r.id;r.state=state.value;if(r.state==='manual'){input.value=metrics[r.source]||''}update();revealLocal(state)});
+ input.addEventListener('input',()=>{lastEdited=r.id;update();revealLocal(input)})
 }
-Object.keys(defaults).forEach(k=>$('#'+k).addEventListener('input',update));
+Object.keys(defaults).forEach(k=>$('#'+k).addEventListener('input',()=>{lastEdited=null;update()}));
 $('#reset').addEventListener('click',reset);$('#comment').addEventListener('input',()=>{$('#result').textContent='';$('#printNote').textContent=$('#comment').value.trim()||'—'});
 function download(){
  const m=model;if(!m||!m.valid)return;
@@ -107,5 +124,8 @@ function download(){
  lines.push('Известные работы: '+range(m.lo,m.hi),'Оценены '+m.known+' из '+m.all+' выбранных позиций. Без оценки: '+m.unknown.length+'.','Материалы, вывоз мусора, доставка, электрика и сантехника не включены. Неизвестные работы — после осмотра.','','Заметка: '+($('#comment').value.trim()||'—'),'','Проверьте все количества и ставки с исполнителем по фактическому замеру.');
  const a=document.createElement('a'),u=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/plain;charset=utf-8'}));a.href=u;a.download='Ведомость-комнаты.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),20000);$('#result').textContent='Файл ведомости готов к скачиванию.';
 }
+function snapshot(){return {range:$('#topTotal').textContent,lo:model.lo,hi:model.hi,known:model.known,all:model.all,geom:[geo.length,geo.width,geo.height].map(fmt).join(' × ')+' м',items:data.map(r=>r.title+': '+(r.state==='off'?'не нужно':r.state==='unknown'?'уточнить':fmt(r.qty)+' '+r.unit+' = '+range(...r.sum)))}}
+const cmp=$('.compare-est'),measurePanel=()=>{cmp.classList.toggle('tall',cmp.offsetHeight>innerHeight*.32);syncLocal()};if(window.ResizeObserver)new ResizeObserver(measurePanel).observe(cmp);window.addEventListener('resize',measurePanel);$('#baseSave').onclick=()=>{if(!model?.valid)return;baseline=snapshot();lastEdited=null;compareVals();$('#cmpStatus').textContent='Исходный вариант сохранён для сравнения в этой вкладке.'};
+$('#compareExport').onclick=()=>{if(!model?.valid||!baseline)return;const cur=snapshot(),lines=['СРАВНЕНИЕ ДВУХ ВЕДОМОСТЕЙ','Демонстрационные ставки работ без материалов. Это не смета подрядчика.','',...['А','Б'].flatMap((l,i)=>{const v=i?cur:baseline;return ['Вариант '+l+': '+v.geom,'Оценено '+v.known+' из '+v.all+' выбранных работ.',...v.items,'Итого: '+v.range,'']}),'Разница, нижняя / верхняя граница: '+$('#deltaVal').textContent];const u=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='sravnenie-vedomostey.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);$('#cmpStatus').textContent='Сравнение подготовлено к скачиванию.'};
 matchMedia('(max-width:720px)').addEventListener('change',update);$('#save').addEventListener('click',download);$('#print').addEventListener('click',()=>window.print());reset();
 })();
